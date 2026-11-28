@@ -1,40 +1,53 @@
-name: Build VYNZO Android APK
+name: Build VYNZO APK
 
 on:
-workflow_dispatch:
-push:
-branches:
-- main
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
 
 jobs:
-build:
-name: Build VYNZO 0.2
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout Source
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
 
-  - name: Setup Java
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: '17'
+      - name: Extract VYNZO Source
+        run: |
+          unzip -o "*.zip" || true
 
-  - name: Extract VYNZO Source
-    run: |
-      unzip -o Vynzo_Android_Starter.zip -d .
+      - name: Fix JVM Target Compatibility
+        run: |
+          GRADLE_FILE=$(find . -path "*/app/build.gradle*" | head -n 1)
+          echo "Patching $GRADLE_FILE..."
+          cat << 'EOF' >> "$GRADLE_FILE"
 
-  - name: Setup Gradle
-    uses: gradle/actions/setup-gradle@v4
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "1.8"
+              }
+          }
+          EOF
 
-  - name: Build APK
-    run: |
-      gradle -p Vynzo_Android_Starter assembleDebug
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
 
-  - name: Upload APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: VYNZO-Version-0.2-APK
-      path: Vynzo_Android_Starter/app/build/outputs/apk/debug/app-debug.apk
-      if-no-files-found: error
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Build VYNZO APK
+        run: |
+          PROJECT_DIR=$(dirname $(find . -name "settings.gradle*" | head -n 1))
+          echo "Building project in: $PROJECT_DIR"
+          gradle -p "$PROJECT_DIR" assembleDebug
+
+      - name: Upload VYNZO APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VYNZO-Debug-APK
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
+          
